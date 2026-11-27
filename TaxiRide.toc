@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: Taxi Ride |cff9d7bffLindaLuna|r – Mage Portal Taxi, Portal Seller & Auto Invite
+## Notes: Mage portal taxi for Alliance and Horde: riders call with one click, mages on duty see them on the map, accept, invite and open the portal.
+## Notes-frFR: Taxi par portail pour l'Alliance et la Horde. Les voyageurs appellent un mage, les mages les voient sur la carte et viennent.
+## Notes-itIT: Taxi a portali per Alleanza e Orda. I passeggeri chiamano un mago, i maghi li vedono sulla mappa e arrivano.
+## Author: LindaLuna
+## Version: 0.1.6
+## SavedVariables: TaxiServiceLLDB
+## IconTexture: Interface\AddOns\TaxiRide\Media\LunaTaxi
+## X-Website: https://lindalunawow.github.io
+## X-License: GPL-3.0
+
+Locales.lua
+Core.lua
+Voice.lua
+Detect.lua
+Water.lua
+Ledger.lua
+MapPins.lua
+UI.lua
+Extras.lua
+Donate.lua
