@@ -67,6 +67,7 @@ end
 function ns.ParseWater(raw, isWhisper)
   if type(raw) ~= "string" then return nil end
   local msg = raw:lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|h.-|h", ""):gsub("|h", "")
+  msg = ns.StripItems(msg)   -- "[Essence of Water]", "Elemental Water": items, not mage water
   if not (has(msg, WATER) or hasPattern(msg, WATER_PHRASE)) then return nil end
   -- "anyone selling water?" is a buyer: the seller words count only when nobody is asked
   local asking = msg:find("any%a*%s+sell") or msg:find("who%s+sell") or msg:find("qqn%s+vend") or msg:find("qui%s+vend")
@@ -120,7 +121,7 @@ local function offer(author, stacks)
       priceEN = ns.PriceEN(ns.db.waterPrice or 100), placeEN = ns.WhereEN(), silver = ns.db.waterPrice or 100, to = author }),
       "WHISPER", author)
   end
-  if not IsInGroup() or UnitIsGroupLeader("player") then
+  if (not IsInGroup() or UnitIsGroupLeader("player")) and not ns.IsMageName(author) then
     local invite = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
     if invite and GetNumGroupMembers() < 5 then
       pcall(invite, author); b.invited = true

@@ -178,6 +178,18 @@ local function buildMage(p)
   p.dutyBtn:SetScript("OnClick", function() ns.SetDuty(not ns.db.onDuty) end)
   p.optBtn = button(p, L.SETTINGS_BTN, 100, 22)
   p.optBtn:SetPoint("LEFT", p.dutyBtn, "RIGHT", 6, 0)
+  -- pause: off duty until "Resume" is clicked (the session goes on)
+  p.pauseBtn = button(p, L.PAUSE_BTN, 110, 22)
+  p.pauseBtn:SetPoint("LEFT", p.optBtn, "RIGHT", 6, 0)
+  p.pauseBtn:SetScript("OnClick", function()
+    if ns.IsPaused() then ns.ResumeDuty() elseif ns.db.onDuty then ns.PauseDuty() end
+  end)
+  p.pauseBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(ns.IsPaused() and L.RESUME_TIP or L.PAUSE_TIP, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  p.pauseBtn:SetScript("OnLeave", GameTooltip_Hide)
   p.status = label(p, "", "GameFontHighlightSmall")
   p.status:SetPoint("TOPLEFT", 16, -36)
   p.status:SetWidth(W - 220)
@@ -465,7 +477,17 @@ local function refreshMage(p)
   p.waterCheck:SetChecked(ns.db.water and true or false)   -- follows /taxi eau on | off too
   refreshMageFooter(p)
   -- header
-  if ns.db.onDuty then setText(p.dutyBtn, "|cff66ff66" .. L.HEAD_ON .. "|r") else setText(p.dutyBtn, "|cffff5555" .. L.HEAD_OFF .. "|r") end
+  local left = ns.IsPaused()
+  if ns.db.onDuty then setText(p.dutyBtn, "|cff66ff66" .. L.HEAD_ON .. "|r")
+  elseif left then setText(p.dutyBtn, "|cffffd100" .. L.HEAD_PAUSED .. "|r")
+  else setText(p.dutyBtn, "|cffff5555" .. L.HEAD_OFF .. "|r") end
+  if left then
+    setText(p.pauseBtn, L.RESUME_BTN)
+    p.pauseBtn:Enable()
+  else
+    setText(p.pauseBtn, L.PAUSE_BTN)
+    if ns.db.onDuty then p.pauseBtn:Enable() else p.pauseBtn:Disable() end
+  end
   local st = {}
   local city = ns.MyCity and ns.MyCity()
   local zone = GetZoneText() or ""
@@ -1262,7 +1284,16 @@ local function buildHistory(p)
     r.wbtn:SetScript("OnClick", function(self)
       local row = self:GetParent()
       if not row.key then return end
-      ns.Warn(row.full or row.who, ns.WarnCount(row.key) == 0)
+      -- not warned: warn + message · warned by itself, not told yet: message · told: remove the warning
+      local w = ns.db.warned and ns.db.warned[row.key]
+      if not w then
+        ns.Warn(row.full or row.who, true)
+        if ns.SendWarnWhisper then ns.SendWarnWhisper(row.full or row.who) end
+      elseif not w.told then
+        if ns.SendWarnWhisper then ns.SendWarnWhisper(row.full or row.who) end
+      else
+        ns.Warn(row.full or row.who, false)
+      end
       ns.Refresh()
     end)
     r.wbtn:SetScript("OnEnter", function(self)
@@ -1271,6 +1302,22 @@ local function buildHistory(p)
       GameTooltip:Show()
     end)
     r.wbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- remove the warning at once, without sending him the message (shown while "Tell him" is waiting)
+    r.xbtn = button(r, "|cffff5555x|r", 18, 16)
+    r.xbtn:SetPoint("RIGHT", r.wbtn, "LEFT", -2, 0)
+    r.xbtn:SetScript("OnClick", function(self)
+      local row = self:GetParent()
+      if not row.key then return end
+      ns.Warn(row.full or row.who, false)
+      ns.Refresh()
+    end)
+    r.xbtn:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+      GameTooltip:SetText(L.HI_UNWARN_TIP, 1, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    r.xbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r.xbtn:Hide()
     p.rows[i] = r
   end
 
@@ -1373,7 +1420,11 @@ local function refreshHistory(p)
       r.key, r.who, r.full = k, name, full
       r.c2:SetText(marked(name, k))
       setText(r.btn, ns.db.blacklist[k] and L.HI_UNBAN or L.HI_BAN_BTN)
-      setText(r.wbtn, ns.WarnCount(k) > 0 and L.HI_UNWARN or L.HI_WARN)
+      local wk = ns.db.warned and ns.db.warned[k]
+      setText(r.wbtn, (not wk and L.HI_WARN) or (not wk.told and ("|cffff8800" .. L.HI_WARN_SEND .. "|r")) or L.HI_UNWARN)
+      local showX = wk and not wk.told
+      r.xbtn:SetShown(showX and true or false)
+      r.c4:SetWidth(showX and 50 or 76)
       r:Show()
     end
   end

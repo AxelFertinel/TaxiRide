@@ -136,8 +136,30 @@ function ns.SetLang(name, msg)
   if best then ns.langOf[ns.Key(name)] = best end
 end
 function ns.LangOf(name) return type(name) == "string" and ns.langOf[ns.Key(name)] or nil end
-function ns.MarkMage(name) if type(name) == "string" and not secret(name) then ns.mageAuthors[ns.Key(name)] = true end end
-function ns.IsMageName(name) return type(name) == "string" and ns.mageAuthors[ns.Key(name)] == true end
+-- Mages and portal/water sellers ("WTS Mage Portals..."): never invited by the addon.
+-- Kept between sessions in ns.db.mages (removed by hand with /taxi mage <name>).
+function ns.MarkMage(name, why)
+  if type(name) ~= "string" or secret(name) then return end
+  local k = ns.Key(name)
+  ns.mageAuthors[k] = true
+  if ns.db then
+    ns.db.mages = ns.db.mages or {}
+    if not ns.db.mages[k] then ns.db.mages[k] = { n = ns.Short(name), d = date("%d/%m/%Y"), why = why or "mage" } end
+  end
+end
+function ns.IsMageName(name)
+  if type(name) ~= "string" or secret(name) then return false end
+  local k = ns.Key(name)
+  return ns.mageAuthors[k] == true or (ns.db and ns.db.mages and ns.db.mages[k] ~= nil) or false
+end
+function ns.UnmarkMage(name)
+  if type(name) ~= "string" then return false end
+  local k = ns.Key(name)
+  local was = ns.IsMageName(name)
+  ns.mageAuthors[k] = nil
+  if ns.db and ns.db.mages then ns.db.mages[k] = nil end
+  return was
+end
 function ns.IsMageGUID(guid)
   if not guid or secret(guid) or guid == "" or not GetPlayerInfoByGUID then return false end
   local ok, _, class = pcall(GetPlayerInfoByGUID, guid)
@@ -152,6 +174,16 @@ local AD = { "for a? ?tips?%f[%W]", "for tip", "%f[%w]pst%f[%W]", "/w me", "/w%s
 function ns.IsAd(msg)
   for _, p in ipairs(AD) do if msg:find(p) then return true end end
   return false
+end
+-- Items with "water" in their name ("[Essence of Water]", "Elemental Water", "Elixir of Water Breathing"):
+-- not mage water, not a water seller. Takes a lower-case message, returns it without them.
+local WATER_ITEMS = { "%f[%a]%a+s? of water", "elemental water", "water elementals?", "water breathing", "water walking",
+  "spring water", "mineral water", "purified water", "%f[%a]%a+s? d'eau", "%f[%a]%a+s? de l'eau", "eau [^%s]*l[^%s]*mentaire",
+  "eau de source", "%f[%a]%a+ d'acqua", "%f[%a]%a+ di acqua", "acqua elementale" }
+function ns.StripItems(msg)
+  msg = msg:gsub("%[.-%]", " ")   -- item links: their name never counts
+  for _, p in ipairs(WATER_ITEMS) do msg = msg:gsub(p, " ") end
+  return msg
 end
 
 function ns.Print(...) print("|cff9d7bffTaxi Ride|r:", ...) end
@@ -792,6 +824,70 @@ function ns.InviteWhisperer(author)
   ns.WantSkull(120)
   ns.Print(L.INV_WHISPER:format(name))
 end
+-- On duty: a right click on a player's name in the chat invites him at once (no menu).
+-- Shift + right click (or off duty) keeps the game's usual menu.
+local function closeMenus()
+  if type(Menu) == "table" and Menu.GetManager then
+    local ok, m = pcall(Menu.GetManager)
+    if ok and type(m) == "table" and m.CloseMenus then pcall(m.CloseMenus, m) end
+  end
+  if CloseDropDownMenus then pcall(CloseDropDownMenus) end
+end
+local lastLink, lastLinkAt = nil, 0
+function ns.InviteFromChat(link, button, src)
+  if ns.chatDebug then
+    local sec = ns.IsSecret(link) or ns.IsSecret(button)
+    ns.Print(("[debug %s] lien=%s bouton=%s secret=%s service=%s"):format(src or "?",
+      sec and "?" or tostring(link), sec and "?" or tostring(button), tostring(sec and true or false),
+      tostring(ns.db and ns.OnDutyNow() and true or false)))
+  end
+  if ns.IsSecret(link) or ns.IsSecret(button) then return end
+  if button ~= "RightButton" or IsShiftKeyDown() or type(link) ~= "string" then return end
+  if not (ns.db and ns.OnDutyNow()) then return end
+  local who = link:match("^player:([^:]+)") or link:match("^playerGM:([^:]+)")
+  if not who or who == "" then return end
+  -- the same click can reach several hooks below: one invite only
+  if lastLink == link and GetTime() - lastLinkAt < 0.5 then closeMenus() return end
+  lastLink, lastLinkAt = link, GetTime()
+  if ns.IsMageName(who) then
+    ns.Print("|cffff8800" .. L.CHAT_INV_MAGE:format(ns.Short(who), ns.Short(who)) .. "|r")
+    return
+  end
+  closeMenus()
+  C_Timer.After(0, closeMenus)   -- the menu may open right after this hook
+  local name = ns.Short(who)
+  if ns.Same(name, ns.Me()) then return end
+  if ns.InGroup(who) then ns.Print(L.CHAT_INV_IN_GROUP:format(name)) return end
+  if invitePlaces() <= 0 then
+    ns.Print((IsInGroup() and not UnitIsGroupLeader("player")) and L.HELD_NOT_LEADER or L.HELD_FULL)
+    return
+  end
+  local invite = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+  if not invite then return end
+  invitedAt[name:lower()] = GetTime()
+  pcall(invite, who)
+  ns.WantSkull(120)
+  ns.Print(L.CHAT_INV:format(name))
+end
+-- the click can take several paths depending on the client and the chat addon: all are listened to
+if hooksecurefunc then
+  hooksecurefunc("SetItemRef", function(link, _, button) ns.InviteFromChat(link, button, "SetItemRef") end)
+end
+if type(EventRegistry) == "table" and EventRegistry.RegisterCallback then
+  pcall(EventRegistry.RegisterCallback, EventRegistry, "SetItemRef", function(_, link, _, button)
+    ns.InviteFromChat(link, button, "EventRegistry")
+  end, ns)
+end
+local hookedChat = {}
+function ns.HookChatClicks()
+  for i = 1, (NUM_CHAT_WINDOWS or 10) do
+    local cf = _G["ChatFrame" .. i]
+    if cf and not hookedChat[cf] and cf.HookScript then
+      hookedChat[cf] = true
+      cf:HookScript("OnHyperlinkClick", function(_, link, _, button) ns.InviteFromChat(link, button, "ChatFrame" .. i) end)
+    end
+  end
+end
 local heldNotice = 0
 -- Party -> raid (leader only). The invites go on once the raid is there.
 function ns.ToRaid()
@@ -1151,6 +1247,7 @@ function ns.DeclineBusy(id)
   if r and r.source == "net" then ns.Send(r.name, "D", r.id, "AFK") end
   if r then ns.req[id] = nil end
   ns.SetDuty(false, true)
+  ns.paused = nil
   ns.afkUntil = GetTime() + AFK_PAUSE
   ns.Print(L.AFK_MSG)
   local mark = ns.afkUntil
@@ -1161,6 +1258,20 @@ function ns.DeclineBusy(id)
       ns.Print(L.AFK_BACK)
     end
   end)
+end
+
+-- Pause (button in the Mage tab): off duty until the mage clicks "Resume", without closing the session.
+-- Nothing is sent to the other mages: no "off duty" message, the heartbeat just stops.
+function ns.PauseDuty()
+  ns.paused = true
+  ns.afkUntil = nil
+  ns.SetDuty(false, true)
+  ns.Print(L.PAUSE_MSG)
+end
+function ns.IsPaused() return ns.paused and not ns.db.onDuty end
+function ns.ResumeDuty()
+  ns.paused = nil
+  ns.SetDuty(true)
 end
 
 -- "Tip too low": the mage proposes his price (silver). With the addon the rider gets Accept / Refuse;
@@ -1209,7 +1320,7 @@ end
 -- On / off duty (Luna's button, right click). Off duty = nothing reaches this mage.
 function ns.SetDuty(v, quiet)
   local was = ns.DriverActive()
-  if v and not quiet then ns.afkUntil = nil end
+  if not quiet then ns.afkUntil = nil; ns.paused = nil end   -- a choice by hand ends any pause
   local wasOn = ns.db.onDuty
   ns.db.onDuty = v and true or false
   -- going off duty: the summary of the session
@@ -1223,7 +1334,7 @@ end
 
 -- Tell the network we are gone, and forget calls not yet accepted
 function ns.GoQuiet()
-  ns.Send(nil, "O")
+  if not ns.paused then ns.Send(nil, "O") end   -- a pause tells nobody
   for id, r in pairs(ns.req) do if not r.taken then ns.req[id] = nil end end
 end
 
@@ -1379,6 +1490,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
     if not ns.db.blackWindow then ns.db.blackWindow = true; ns.db.winAlpha = 1 end
 
   elseif event == "PLAYER_LOGIN" then
+    ns.HookChatClicks()
     if not ns.SetupFaction() then
       ns.Print(L.NO_FACTION)
       ev:UnregisterAllEvents()
@@ -1569,6 +1681,28 @@ SlashCmdList.TAXISERVICELL = function(msg)
   -- "/taxi lieu sur le toit de la banque à OG": the meeting spot, kept as written (case included)
   local cmd, rest = raw:match("^(%S+)%s*(.-)$")
   cmd = cmd and cmd:lower()
+  -- the list of mages and sellers never invited: "/taxi mages", "/taxi mage Name" adds or removes one
+  if cmd == "mages" then
+    local n = 0
+    for _, m in pairs(ns.db.mages or {}) do
+      n = n + 1
+      ns.Print(("  %s  |cff888888(%s, %s)|r"):format(m.n or "?", m.why == "seller" and L.MAGES_WHY_SELLER or L.MAGE_TAG, m.d or ""))
+    end
+    ns.Print(L.MAGES_LIST:format(n))
+    return
+  end
+  if cmd == "mage" and rest ~= "" then
+    if ns.UnmarkMage(rest) then ns.Print(L.MAGES_REMOVED:format(rest))
+    else ns.MarkMage(rest, "hand"); ns.Print(L.MAGES_ADDED:format(rest)) end
+    ns.Refresh()
+    return
+  end
+  if cmd == "debugchat" then
+    ns.chatDebug = not ns.chatDebug
+    ns.HookChatClicks()
+    ns.Print("debug chat: " .. (ns.chatDebug and "on" or "off"))
+    return
+  end
   if (cmd == "lieu" or cmd == "spot" or cmd == "posto") and ns.db then
     if rest ~= "" then
       ns.db.spot, ns.db.spotZone = rest, GetZoneText()

@@ -63,18 +63,25 @@ local function clearCall(e)
   end
 end
 
--- a warned player comes back: he is told once, by whisper, what he owes (the unpaid rides + this one)
-local function warnWhisper(e)
-  if not e or e.warnWhispered or e.water or ns.WarnCount(e.k) == 0 then return end
-  e.warnWhispered = true
-  local owed, old = e.price or ns.db.portalPrice or 50, 0
+-- The warning whisper: sent ONLY when I click "Warn" in the History (never by itself).
+-- It says what he owes: his unpaid rides, or the price of a portal when none is recorded.
+function ns.SendWarnWhisper(name)
+  if type(name) ~= "string" or secret(name) then return end
+  local k = ns.Key(name)
+  local owed, n, to = 0, 0, nil
   for _, o in ipairs(db()) do
-    if o ~= e and o.k == e.k and o.left and (o.portaled or o.unpaid) and not ((o.paid or 0) > 0 or o.ok) and not o.water then
-      owed, old = owed + (o.price or ns.db.portalPrice or 50), old + 1
+    if o.k == k then
+      to = to or o.full or o.n
+      if o.left and (o.portaled or o.unpaid) and not ((o.paid or 0) > 0 or o.ok) and not o.water then
+        owed, n = owed + (o.price or ns.db.portalPrice or 50), n + 1
+      end
     end
   end
-  -- unpaid rides in the history: the total; warned by hand without one: this ride only
-  ns.SayLater(ns.Line(old > 0 and "warn" or "warnNow", { silver = owed, to = e.full or e.n }), "WHISPER", e.full or e.n)
+  if n == 0 then owed = ns.db.portalPrice or 50 end
+  to = to or name
+  ns.SayLater(ns.Line("unpaid", { silver = owed, to = to }), "WHISPER", to)
+  if ns.db.warned and ns.db.warned[k] then ns.db.warned[k].told = true end
+  ns.Print(L.WARN_SENT:format(ns.Base(to), ns.Money(owed * 100)))
 end
 
 local function add(name, dest, price, water)
@@ -103,7 +110,6 @@ local function add(name, dest, price, water)
   if e.dest and not validDest(e.dest) then e.dest = nil end
   if price and price > 0 then e.price = price end
   if water then e.water = true end
-  warnWhisper(e)
   return e
 end
 ns.LedgerAdd = add
@@ -490,11 +496,7 @@ local function onRoster()
         ns.Warn(e.full or e.n, true)
         -- the other mages with the addon are told (a report: "reported by N mages" on their side)
         if ns.db.shareReports ~= false then ns.Send(nil, "B", ns.Base(e.full or e.n)) end
-        -- and he is asked for the money by whisper, once (English: the riders come from everywhere)
-        if not e.dunned then
-          e.dunned = true
-          ns.SayLater(ns.Line("unpaid", { silver = e.price or ns.db.portalPrice or 50, to = e.full or e.n }), "WHISPER", e.full or e.n)
-        end
+        -- (no whisper here: the warning message goes only from the History, "Warn")
       end
     end
   end

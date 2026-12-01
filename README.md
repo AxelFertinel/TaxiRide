@@ -104,9 +104,11 @@ nom, **destination**, puis son statut :
 
 ### 5. Mauvais payeurs : avertissements, dettes, bannissement
 
-- **Parti sans payer** : la personne reçoit un **avertissement** automatique et un message privé lui demandant
-  d'envoyer l'argent. Les autres mages qui ont l'addon sont prévenus par un **signalement partagé**.
-- **Quand elle revient** : alerte rouge dans ta Caisse. Elle reçoit en privé ce qu'elle doit (ancien voyage + celui-ci).
+- **Parti sans payer** : la personne reçoit un **avertissement** automatique, sans aucun message de ta part. Elle
+  porte un « ! » orange partout, et les autres mages qui ont l'addon sont prévenus par un **signalement partagé**.
+- **Quand elle revient** : alerte rouge dans ta Caisse et dans ton chat, sans message envoyé.
+- **Le message privé** (« you took my portal without paying (1g) - pls trade or mail it, or I'll have to blacklist
+  you ») ne part **que si tu cliques sur Avertir dans l'Historique**, avec le montant qu'elle doit.
 - **Tout argent reçu**, par échange ou par courrier, paie d'abord ses anciennes dettes ; une fois tout réglé,
   l'avertissement est **retiré automatiquement**.
 - **Bannir / débannir**, avertir / retirer : depuis l'Historique.
@@ -225,8 +227,8 @@ annonces, pause en donjon, lecture du chat…
   riders removed 25 s after their portal, queue position whispered.
 - **Cash box**: every rider with destination and status (to pay / paid / free / not paid); the portal button
   stays locked until everyone paid; "waiting for X & Y to pay" in the group.
-- **Bad payers**: automatic warning, whisper, report shared with other mages; any later payment (trade or mail)
-  clears the debt and the warning; ban / warn from the History.
+- **Bad payers**: automatic warning (silent), report shared with other mages; the warning whisper is sent only
+  from the History ("Warn"); any later payment (trade or mail) clears the debt and the warning; ban from the History.
 - **Guilds**: read when riders join, or before the invite with "Who?"; free guilds (default "WaR LegenD").
 - **Water** (level 55): offers, auto invite, trade filled, sales counted, stock alert, conjure button.
 - **Human-like messages**: short, varied, delayed, in the rider's language (FR/DE/ES/RU/EN); auto answers;

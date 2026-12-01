@@ -2,6 +2,10 @@
 
 ## v0.1.6 – November 26, 2026
 
+### Warning message only from the History
+- No whisper is sent by itself any more about a warning: not when a rider leaves without paying, not when a warned player comes back. The warning itself still comes by itself (orange "!", red line in the cash box, alert in your chat).
+- "Warn" in the History sends the whisper, with what he owes (his unpaid rides, or the portal price when none is recorded): "hey, you took my portal without paying (1g) - pls trade or mail it, or I'll have to blacklist you".
+
 ### Guilds, "Who?" and free guilds
 - The guild of a rider is read when he joins the group, or before the invite with the new "Who?" button on his card (a /who: one click each; it also gives his level and class, so a level 40+ mage is spotted before the invite). Shown on his card ("<WaR LegenD> free", level), in the History tooltip.
 - Free guilds (Prices tab, default "WaR LegenD"): portals and water are free. His ride is settled at once (no lock on the portal button, no reminder, no warning), the cash box says "Free (guild)", and he is told by whisper ("WaR LegenD rides free, no need to pay :)", "water is free for WaR LegenD"), in his language.

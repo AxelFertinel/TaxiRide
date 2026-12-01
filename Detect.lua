@@ -25,6 +25,18 @@ local function has(msg, list)
   return false
 end
 
+-- A portal / water seller's ad in public chat: "WTS Mage Portals", "selling water and ports, /w me".
+local SELLS = { "wts", "wtt", "selling", "sell", "sells", "vends", "vend", "vendo", "verkaufe" }
+local GOODS = { "port", "ports", "portal", "portals", "portail", "portails", "portale", "portali", "tp", "tps", "taxi",
+  "mage", "mages", "mago", "magier", "water", "eau", "acqua", "wasser", "agua" }
+function ns.IsSellerAd(raw)
+  if type(raw) ~= "string" or ns.IsSecret(raw) then return false end
+  local msg = raw:lower():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|h.-|h", ""):gsub("|h", "")
+  msg = ns.StripItems(msg)   -- "WTS [Essence of Water]" is not a mage
+  if has(msg, STRONG) then return false end   -- "WTB portal": a rider
+  return has(msg, GOODS) and (has(msg, SELLS) or ns.IsAd(msg))
+end
+
 -- words that mark where the rider IS ("in TB", "from TB", "@TB") and where he GOES ("to UC", "pour UC")
 local FROM_W = { from = true, ["in"] = true, at = true, depuis = true, dans = true, da = true, von = true, aus = true }
 local TO_W = { to = true, ["for"] = true, vers = true, pour = true, per = true, nach = true, a = true }
@@ -122,6 +134,12 @@ local NO_PORTAL_WHISPER = "Sorry, there is no portal to %s on this server. I can
 local noPortalAnswered = {}
 local chat = CreateFrame("Frame")
 chat:SetScript("OnEvent", function(_, event, msg, author, _, _, _, _, zoneChannelID, _, _, _, guid)
+  -- sellers ("WTS Mage Portals") and mages talking in public: remembered, never invited (even off duty)
+  if ns.db and event ~= "CHAT_MSG_WHISPER" and author and not ns.IsSecret(author) and not ns.IsSecret(msg)
+    and not ns.IsMe(author, guid) then
+    if ns.IsSellerAd(msg) then ns.MarkMage(author, "seller")
+    elseif ns.IsMageGUID(guid) then ns.MarkMage(author) end
+  end
   if ns.sleeping or not ns.db or not ns.db.scanChat or not ns.DriverActive() then return end
   if ns.IsSecret(msg) or ns.IsSecret(author) or not author or ns.IsMe(author, guid) then return end
   if ns.IsBlocked(author) or ns.IsMuted(author) then return end

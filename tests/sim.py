@@ -602,3 +602,24 @@ print("  en service: " .. tostring(ns.db.onDuty))
 ns.db.autoRaid = true
 C_Timer.After = saved
 """)
+step("WARN: Vic Tor part sans payer, revient, puis Avertir depuis l'historique", """
+ns.req = {}; RAID = false
+GROUP = {}; fire("GROUP_ROSTER_UPDATE")
+C_Timer.After = function(d, f) if d < 60 then f() end end
+NOW = NOW + 200
+ns.AddChatRequest("Vic Tor", "UC", "Orgrimmar", nil, nil, "local")
+GROUP = {"Vic-Tor"}; fire("GROUP_ROSTER_UPDATE"); ns.LedgerPortal("UC")
+GROUP = {}; fire("GROUP_ROSTER_UPDATE")
+print("  -- il revient")
+ns.req = {}; ns.muted = {}
+ns.AddChatRequest("Vic Tor", "TB", "Orgrimmar", nil, nil, "local")
+print("  -- un clic sur le bouton de l'historique")
+local hp; for _, fr in ipairs(frames) do if fr.fbtn then hp = fr end end
+ns.OpenTab("hist"); hp.filter = "all"; hp.search = "vic"; hp.page = 1; ns.RefreshUI()
+for _, r in ipairs(hp.rows) do if r._shown and r.key == "vic tor" then
+  r.wbtn.GetParent = function() return r end
+  ns.RefreshUI(); print("  bouton: " .. tostring(r.wbtn.text))
+  r.wbtn.scripts.OnClick(r.wbtn)   -- "Prévenir": the message goes
+  ns.RefreshUI(); print("  bouton: " .. tostring(r.wbtn.text))
+  break end end
+""")
